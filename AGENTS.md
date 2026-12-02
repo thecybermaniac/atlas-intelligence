@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Map rendering
+- Create MapLibre instances only after hydration via a dynamic import, keeping browser-only map APIs out of server rendering.
