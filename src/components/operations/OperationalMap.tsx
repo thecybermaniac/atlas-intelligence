@@ -103,9 +103,13 @@ export function OperationalMap({
     setStatus("loading");
     onStatusRef.current("loading");
 
-    void import("maplibre-gl").then((maplibregl) => {
+    void Promise.all([
+      import("maplibre-gl"),
+      import("maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"),
+    ]).then(([maplibregl, workerUrl]) => {
       if (disposed) return;
 
+      maplibregl.setWorkerUrl(workerUrl.default);
       map = new maplibregl.Map({
         container: mapContainer,
         style: MAP_STYLE,
@@ -141,7 +145,8 @@ export function OperationalMap({
 
       let styleLoaded = false;
       map.on("load", () => {
-        if (disposed || !map) return;
+        const loadedMap = map;
+        if (disposed || !loadedMap) return;
         styleLoaded = true;
         setStatus("ready");
         onStatusRef.current("ready");
@@ -157,7 +162,7 @@ export function OperationalMap({
               .toLowerCase()
               .includes(searchTermRef.current.toLowerCase());
           if (visibleCategoriesRef.current.has(incident.category) && matchesSearch) {
-            marker.addTo(map);
+            marker.addTo(loadedMap);
           }
           return {
             marker,
@@ -167,7 +172,7 @@ export function OperationalMap({
         const cluster = new maplibregl.Marker({ element: makeClusterMarker(), anchor: "center" }).setLngLat([
           3.354, 6.549,
         ]);
-        if (visibleCategoriesRef.current.size > 0 && !searchTermRef.current) cluster.addTo(map);
+        if (visibleCategoriesRef.current.size > 0 && !searchTermRef.current) cluster.addTo(loadedMap);
         clusterRef.current = cluster;
       });
 

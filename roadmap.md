@@ -1,2 +1,2 @@
-- [ ] Build the Lagos MapLibre workspace with mock operational incidents and working map controls.
-- [ ] Verify desktop and mobile rendering, map loading, page metadata, and routing tests.
+- [x] Build the Lagos MapLibre workspace with mock operational incidents and working map controls.
+- [x] Verify desktop and mobile rendering, map loading, page metadata, and routing tests.
