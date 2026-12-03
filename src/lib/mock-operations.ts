@@ -10,6 +10,12 @@ export type OperationalIncident = {
   coordinates: [number, number];
 };
 
+export const NIGERIA_MAP_CENTER: [number, number] = [8.6753, 9.082];
+export const NIGERIA_MAP_BOUNDS: [[number, number], [number, number]] = [
+  [2.6, 4.0],
+  [15, 14.2],
+];
+
 export const operationalIncidents: OperationalIncident[] = [
   {
     id: "hazard-surulere",
@@ -100,5 +106,104 @@ export const operationalIncidents: OperationalIncident[] = [
     time: "13:05",
     detail: "Team Alpha is stationed south of the lagoon.",
     coordinates: [3.434, 6.405],
+  },
+  {
+    id: "security-abuja-wuse",
+    category: "security",
+    label: "Federal patrol check-in",
+    district: "Abuja — Wuse",
+    time: "12:58",
+    detail: "Central district patrol confirmed clear conditions.",
+    coordinates: [7.4951, 9.0579],
+  },
+  {
+    id: "hazard-kano-fagge",
+    category: "hazard",
+    label: "Road disruption",
+    district: "Kano — Fagge",
+    time: "12:49",
+    detail: "Traffic is slowing near the northern market corridor.",
+    coordinates: [8.5167, 12.0],
+  },
+  {
+    id: "team-kaduna-central",
+    category: "team",
+    label: "Field team",
+    district: "Kaduna — Central",
+    time: "12:43",
+    detail: "Team Delta checked in along the city center route.",
+    coordinates: [7.4383, 10.5105],
+  },
+  {
+    id: "medical-jos-plateau",
+    category: "medical",
+    label: "Medical response",
+    district: "Jos — Plateau",
+    time: "12:37",
+    detail: "A response unit is monitoring the central plateau corridor.",
+    coordinates: [8.8921, 9.8965],
+  },
+  {
+    id: "hazard-maiduguri",
+    category: "hazard",
+    label: "Road obstruction",
+    district: "Maiduguri",
+    time: "12:31",
+    detail: "A temporary obstruction was reported near the city approach.",
+    coordinates: [13.15, 11.83],
+  },
+  {
+    id: "team-port-harcourt",
+    category: "team",
+    label: "Field team",
+    district: "Port Harcourt — GRA",
+    time: "12:24",
+    detail: "Team Charlie is monitoring the southern corridor.",
+    coordinates: [7.0498, 4.8156],
+  },
+  {
+    id: "security-benin-city",
+    category: "security",
+    label: "Patrol check-in",
+    district: "Benin City",
+    time: "12:18",
+    detail: "Edo sector patrol reported normal traffic flow.",
+    coordinates: [5.6256, 6.335],
+  },
+  {
+    id: "hazard-enugu-central",
+    category: "hazard",
+    label: "Traffic incident",
+    district: "Enugu — Central",
+    time: "12:12",
+    detail: "A stalled vehicle is affecting the eastern approach.",
+    coordinates: [7.4951, 6.4584],
+  },
+  {
+    id: "medical-ibadan",
+    category: "medical",
+    label: "Medical response",
+    district: "Ibadan",
+    time: "12:04",
+    detail: "A mobile response unit is en route to the city center.",
+    coordinates: [3.947, 7.3775],
+  },
+  {
+    id: "security-sokoto",
+    category: "security",
+    label: "Patrol check-in",
+    district: "Sokoto",
+    time: "11:57",
+    detail: "Northwest sector patrol confirmed its scheduled check-in.",
+    coordinates: [5.234, 13.005],
+  },
+  {
+    id: "hazard-calabar",
+    category: "hazard",
+    label: "Road disruption",
+    district: "Calabar",
+    time: "11:49",
+    detail: "A lane restriction is affecting the waterfront route.",
+    coordinates: [8.3269, 4.9757],
   },
 ];

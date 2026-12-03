@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibreMap, Marker as MapLibreMarker } from "maplibre-gl";
 
 import {
+  NIGERIA_MAP_BOUNDS,
+  NIGERIA_MAP_CENTER,
   operationalIncidents,
   type IncidentCategory,
   type OperationalIncident,
@@ -113,18 +115,19 @@ export function OperationalMap({
       map = new maplibregl.Map({
         container: mapContainer,
         style: MAP_STYLE,
-        center: [3.3792, 6.5244],
-        zoom: 11.1,
-        minZoom: 9,
+        center: NIGERIA_MAP_CENTER,
+        zoom: mapContainer.clientWidth < 700 ? 5.2 : 6.15,
+        minZoom: 5,
         maxZoom: 17,
+        maxBounds: NIGERIA_MAP_BOUNDS,
         attributionControl: false,
         renderWorldCopies: false,
       });
       overviewMap = new maplibregl.Map({
         container: overviewContainer,
         style: MAP_STYLE,
-        center: [3.42, 6.54],
-        zoom: 8.5,
+        center: NIGERIA_MAP_CENTER,
+        zoom: 4.65,
         interactive: false,
         attributionControl: false,
         renderWorldCopies: false,
@@ -136,7 +139,12 @@ export function OperationalMap({
       const actions: OperationalMapActions = {
         zoomIn: () => map?.zoomIn({ duration: 250 }),
         zoomOut: () => map?.zoomOut({ duration: 250 }),
-        recenter: () => map?.flyTo({ center: [3.3792, 6.5244], zoom: 11.1, duration: 650 }),
+        recenter: () =>
+          map?.flyTo({
+            center: NIGERIA_MAP_CENTER,
+            zoom: mapContainer.clientWidth < 700 ? 5.2 : 6.15,
+            duration: 650,
+          }),
         northUp: () => map?.easeTo({ bearing: 0, pitch: 0, duration: 350 }),
         focusIncident: (incident) =>
           map?.flyTo({ center: incident.coordinates, zoom: 13, duration: 550 }),
@@ -235,17 +243,16 @@ export function OperationalMap({
   }, [visibleCategories, searchTerm]);
 
   return (
-    <div className="operational-map" data-map-status={status} aria-label="Interactive operational map of Lagos">
+    <div className="operational-map" data-map-status={status} aria-label="Interactive operational map of Nigeria">
       <div ref={mapContainerRef} className="operational-map__canvas" />
-      <div className="operational-map__tint" aria-hidden="true" />
       <div className="map-loading" aria-live="polite">
         <span className="map-loading__dot" />
-        <span>{status === "error" ? "Map tiles unavailable" : "Loading Lagos map"}</span>
+        <span>{status === "error" ? "Map tiles unavailable" : "Loading Nigeria map"}</span>
       </div>
-      <div className="map-overview" aria-label="Lagos metropolitan area overview">
+      <div className="map-overview" aria-label="Nigeria coverage overview">
         <div ref={overviewContainerRef} className="map-overview__canvas" />
         <div className="map-overview__viewport" aria-hidden="true" />
-        <span className="map-overview__label">Lagos metropolitan area</span>
+        <span className="map-overview__label">Nigeria coverage</span>
       </div>
     </div>
   );

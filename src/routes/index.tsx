@@ -35,15 +35,15 @@ import {
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Lagos Field Operations | Map Intelligence" },
+      { title: "Nigeria Operations | Map Intelligence" },
       {
         name: "description",
-        content: "Map-first operational intelligence and field activity across metropolitan Lagos.",
+        content: "Map-first operational intelligence and mock field activity across Nigeria.",
       },
-      { property: "og:title", content: "Lagos Field Operations | Map Intelligence" },
+      { property: "og:title", content: "Nigeria Operations | Map Intelligence" },
       {
         property: "og:description",
-        content: "A live-style operational map of incidents, patrols, and field teams across Lagos.",
+        content: "A nationwide operational map of incidents, patrols, and field teams across Nigeria.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -217,11 +217,11 @@ function Index() {
         <div className="location-panel__heading">
           <div>
             <p className="eyebrow">Regional location</p>
-            <h1>Lagos, Nigeria</h1>
+            <h1>Nigeria</h1>
           </div>
           <div className="location-panel__coordinates">
             <span className="live-indicator"><span /> Live</span>
-            <span>6.5244° N, 3.3792° E</span>
+            <span>9.0820° N, 8.6753° E</span>
           </div>
         </div>
         <div className="location-panel__toolbar">
@@ -366,9 +366,9 @@ function Index() {
             <span>Regional briefing</span>
             <Button className="popover-close" variant="ghost" size="icon" aria-label="Close briefing" onClick={() => setBriefingOpen(false)}><X /></Button>
           </div>
-          <div className="briefing-stat"><span>Active reports</span><strong>10</strong></div>
-          <div className="briefing-stat"><span>Teams in field</span><strong>02</strong></div>
-          <div className="briefing-stat"><span>Coverage area</span><strong>Greater Lagos</strong></div>
+          <div className="briefing-stat"><span>Active reports</span><strong>{operationalIncidents.length}</strong></div>
+          <div className="briefing-stat"><span>Teams in field</span><strong>{operationalIncidents.filter((incident) => incident.category === "team").length}</strong></div>
+          <div className="briefing-stat"><span>Coverage area</span><strong>Nigeria</strong></div>
         </section>
       )}
 
@@ -378,7 +378,7 @@ function Index() {
           <Button className="map-control" variant="ghost" size="icon" aria-label="Zoom out" onClick={() => mapActions?.zoomOut()} title="Zoom out"><Minus /></Button>
         </div>
         <div className="map-controls__group">
-          <Button className="map-control" variant="ghost" size="icon" aria-label="Recenter on Lagos" onClick={() => mapActions?.recenter()} title="Recenter map"><Crosshair /></Button>
+          <Button className="map-control" variant="ghost" size="icon" aria-label="Recenter on Nigeria" onClick={() => mapActions?.recenter()} title="Recenter map"><Crosshair /></Button>
           <Button className="map-control" variant="ghost" size="icon" aria-label="Reset map rotation" onClick={() => mapActions?.northUp()} title="Reset rotation"><Compass /></Button>
           <Button
             className={`map-control${layersOpen ? " is-active" : ""}`}
