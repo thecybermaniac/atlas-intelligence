@@ -168,6 +168,7 @@
   --ops-yellow-soft: oklch(0.82 0.17 90 / 8%);
   --ops-red: oklch(0.67 0.23 27);
   --ops-blue: oklch(0.7 0.18 245);
+  --ops-teal: oklch(0.76 0.15 184);
   --ops-shadow: oklch(0.04 0.02 160 / 34%);
 }
 
@@ -273,7 +274,10 @@
   color: var(--ops-blue);
 }
 
-.workspace-page button.incident-marker--team,
+.workspace-page button.incident-marker--team {
+  color: var(--ops-teal);
+}
+
 .workspace-page button.incident-cluster {
   color: var(--ops-yellow);
 }
