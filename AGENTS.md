@@ -31,3 +31,4 @@ use the editor.
 
 ## Map rendering
 - Create MapLibre instances only after hydration via a dynamic import, keeping browser-only map APIs out of server rendering.
+- Apply MapTiler paint colors by layer after each style loads, using shared CSS tokens instead of canvas filters so roads, borders, land, and water stay independently legible.

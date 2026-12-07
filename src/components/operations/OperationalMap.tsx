@@ -59,6 +59,75 @@ function makeClusterMarker() {
   return element;
 }
 
+type MapPaintProperty =
+  | "background-color"
+  | "fill-color"
+  | "line-color"
+  | "text-color"
+  | "text-halo-color";
+
+const mapPaintRules: Array<{ layerId: string; property: MapPaintProperty; token: string }> = [
+  { layerId: "Background", property: "background-color", token: "--ops-map-water" },
+  { layerId: "Residential", property: "fill-color", token: "--ops-map-land" },
+  { layerId: "Landcover", property: "fill-color", token: "--ops-map-landcover" },
+  { layerId: "Forest", property: "fill-color", token: "--ops-map-landcover" },
+  { layerId: "Stadium", property: "fill-color", token: "--ops-map-landcover" },
+  { layerId: "Cemetery", property: "fill-color", token: "--ops-map-land" },
+  { layerId: "River", property: "line-color", token: "--ops-map-waterway" },
+  { layerId: "Water shadow", property: "fill-color", token: "--ops-map-water-shadow" },
+  { layerId: "Water", property: "fill-color", token: "--ops-map-water" },
+  { layerId: "Aeroway", property: "line-color", token: "--ops-map-road-muted" },
+  { layerId: "Tunnel outline", property: "line-color", token: "--ops-map-road-outline" },
+  { layerId: "Tunnel path", property: "line-color", token: "--ops-map-road-muted" },
+  { layerId: "Tunnel", property: "line-color", token: "--ops-map-road" },
+  { layerId: "Railway tunnel", property: "line-color", token: "--ops-map-road-outline" },
+  { layerId: "Railway tunnel dash", property: "line-color", token: "--ops-map-road-muted" },
+  { layerId: "Pier", property: "fill-color", token: "--ops-map-land" },
+  { layerId: "Pier road", property: "line-color", token: "--ops-map-road-muted" },
+  { layerId: "Bridge", property: "fill-color", token: "--ops-map-landcover" },
+  { layerId: "Road network outline", property: "line-color", token: "--ops-map-road-outline" },
+  { layerId: "Road network", property: "line-color", token: "--ops-map-road" },
+  { layerId: "Path outline", property: "line-color", token: "--ops-map-road-outline" },
+  { layerId: "Path minor", property: "line-color", token: "--ops-map-road-muted" },
+  { layerId: "Path", property: "line-color", token: "--ops-map-road-muted" },
+  { layerId: "Railway", property: "line-color", token: "--ops-map-road-muted" },
+  { layerId: "Railway dash", property: "line-color", token: "--ops-map-road" },
+  { layerId: "Building", property: "fill-color", token: "--ops-map-landuse" },
+  { layerId: "Building top", property: "fill-color", token: "--ops-map-landuse" },
+  { layerId: "Other border", property: "line-color", token: "--ops-map-border" },
+  { layerId: "Other border dash", property: "line-color", token: "--ops-map-border" },
+  { layerId: "Disputed border", property: "line-color", token: "--ops-map-border" },
+  { layerId: "Country border", property: "line-color", token: "--ops-map-border" },
+  { layerId: "Road labels", property: "text-color", token: "--ops-map-label" },
+  { layerId: "Road labels", property: "text-halo-color", token: "--ops-map-water-shadow" },
+];
+
+function getMapPaintColor(token: string) {
+  const color = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+  if (!color) return color;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext("2d");
+  if (!context) return color;
+
+  context.fillStyle = color;
+  context.fillRect(0, 0, 1, 1);
+  const pixel = context.getImageData(0, 0, 1, 1).data;
+  const red = pixel[0] ?? 0;
+  const green = pixel[1] ?? 0;
+  const blue = pixel[2] ?? 0;
+  return `rgb(${red}, ${green}, ${blue})`;
+}
+
+function applyNigeriaMapPalette(map: MapLibreMap) {
+  mapPaintRules.forEach(({ layerId, property, token }) => {
+    if (!map.getLayer(layerId)) return;
+    map.setPaintProperty(layerId, property, getMapPaintColor(token));
+  });
+}
+
 export function OperationalMap({
   visibleCategories,
   searchTerm,
@@ -155,6 +224,7 @@ export function OperationalMap({
       map.on("load", () => {
         const loadedMap = map;
         if (disposed || !loadedMap) return;
+        applyNigeriaMapPalette(loadedMap);
         styleLoaded = true;
         setStatus("ready");
         onStatusRef.current("ready");
@@ -182,6 +252,12 @@ export function OperationalMap({
         ]);
         if (visibleCategoriesRef.current.size > 0 && !searchTermRef.current) cluster.addTo(loadedMap);
         clusterRef.current = cluster;
+      });
+
+      overviewMap.on("load", () => {
+        const loadedOverviewMap = overviewMap;
+        if (disposed || !loadedOverviewMap) return;
+        applyNigeriaMapPalette(loadedOverviewMap);
       });
 
       map.on("error", () => {

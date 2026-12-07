@@ -158,6 +158,17 @@
 
 :root {
   --ops-water: oklch(0.16 0.045 156);
+  --ops-map-land: oklch(0.356 0.046 140.2);
+  --ops-map-landcover: oklch(0.38 0.052 138.8);
+  --ops-map-landuse: oklch(0.329 0.034 147.8);
+  --ops-map-water: oklch(0.256 0.034 155.5);
+  --ops-map-water-shadow: oklch(0.2 0.03 155);
+  --ops-map-waterway: oklch(0.301 0.032 158.4);
+  --ops-map-road-outline: oklch(0.28 0.035 145);
+  --ops-map-road-muted: oklch(0.418 0.043 134);
+  --ops-map-road: oklch(0.527 0.059 95.8);
+  --ops-map-border: oklch(0.495 0.057 126.8);
+  --ops-map-label: oklch(0.643 0.034 125.5);
   --ops-panel: oklch(0.17 0.036 158 / 96%);
   --ops-panel-raised: oklch(0.21 0.04 158 / 98%);
   --ops-line: oklch(0.34 0.035 158 / 72%);
