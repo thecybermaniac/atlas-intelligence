@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  Activity,
   Bell,
   CalendarDays,
   Check,
@@ -9,8 +8,8 @@ import {
   CircleHelp,
   Compass,
   Crosshair,
+  Funnel,
   Gift,
-  Info,
   Layers3,
   Minus,
   Plus,
@@ -58,9 +57,9 @@ const categoryDetails: Array<{
   icon: LucideIcon;
 }> = [
   { id: "hazard", label: "Incidents", icon: TriangleAlert },
-  { id: "medical", label: "Medical", icon: Activity },
+  { id: "medical", label: "Medical", icon: Plus },
   { id: "security", label: "Patrols", icon: ShieldCheck },
-  { id: "team", label: "Field teams", icon: Crosshair },
+  { id: "team", label: "Field teams", icon: ShieldCheck },
 ];
 
 const allCategories = new Set<IncidentCategory>(["hazard", "medical", "security", "team"]);
@@ -192,16 +191,27 @@ function Index() {
           }}
           title="Regional briefing"
         >
-          <Info />
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" fill="currentColor" stroke="none" />
+            <path d="M12 11v5" stroke="var(--ops-panel)" strokeLinecap="round" />
+            <circle cx="12" cy="8" r="1" fill="var(--ops-panel)" stroke="none" />
+          </svg>
         </Button>
         <Button className="rail-button" variant="ghost" size="icon" aria-label="Measure distance" title="Measure distance">
           <Ruler />
         </Button>
         <Button className="rail-button" variant="ghost" size="icon" aria-label="Draw on map" title="Draw on map">
-          <Activity />
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 4.25c2.1.16 4.3 1.12 4.7 3.1.54 2.56-2.4 4.14-4 5.82-1.42 1.58-1.18 3.55.73 4.75l2.26 1.43" />
+            <path d="m13.03 15.58 5.77-5.77a1 1 0 0 1 1.41 0l1 1a1 1 0 0 1 0 1.41l-5.77 5.77-3.39 1.04 1.01-3.45Z" />
+            <path d="m17.96 10.65 2.41 2.41" />
+          </svg>
         </Button>
         <Button className="rail-button" variant="ghost" size="icon" aria-label="Operational reports" title="Operational reports">
-          <Layers3 />
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="17" height="17" rx="1.5" />
+            <path d="M8 16v-3m4 3V8m4 8v-5" />
+          </svg>
         </Button>
         <div className="rail-spacer" />
         <div className="rail-divider" />
@@ -234,7 +244,7 @@ function Index() {
             onClick={openFilters}
             title="Filter map markers"
           >
-            <SlidersHorizontal />
+            <Funnel />
           </Button>
           <Button
             className={`toolbar-icon${searchOpen ? " is-active" : ""}`}
@@ -412,7 +422,7 @@ function Index() {
       {selectedIncident && (
         <section className="incident-detail" aria-label="Selected incident">
           <div className={`incident-detail__icon incident-detail__icon--${selectedIncident.category}`}>
-            {selectedIncident.category === "hazard" ? <TriangleAlert /> : selectedIncident.category === "medical" ? <Activity /> : <ShieldCheck />}
+            {selectedIncident.category === "hazard" ? <TriangleAlert /> : selectedIncident.category === "medical" ? <Plus /> : <ShieldCheck />}
           </div>
           <div className="incident-detail__content">
             <span className="eyebrow">{selectedIncident.time} · {selectedIncident.district}</span>
