@@ -1,49 +1,76 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  Activity,
   Bell,
   CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
+  ChartColumn,
   CircleHelp,
   Compass,
   Crosshair,
+  Funnel,
   Gift,
   Info,
-  Layers3,
+  Layers,
+  Menu,
   Minus,
+  PencilRuler,
   Plus,
   Ruler,
   Search,
-  ShieldCheck,
   SlidersHorizontal,
-  TriangleAlert,
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { OperationalMap, type OperationalMapActions } from "@/components/operations/OperationalMap";
+import {
+  OperationalMap,
+  type MapRoute,
+  type OperationalMapActions,
+} from "@/components/operations/OperationalMap";
+import {
+  AreaPanel,
+  FacilityPanel,
+  IncidentPanel,
+  RoutePlanner,
+} from "@/components/operations/panels";
 import { Button } from "@/components/ui/button";
 import {
-  operationalIncidents,
-  type IncidentCategory,
-  type OperationalIncident,
+  areas,
+  buildRouteOptions,
+  getRegion,
+  isIncident,
+  layerDetails,
+  layerOfKind,
+  markerClusters,
+  markersInRegion,
+  matchesQuery,
+  operationalMarkers,
+  regions,
+  type AreaIntel,
+  type LayerId,
+  type LngLat,
+  type OperationalMarker,
+  type RegionId,
+  type RouteOption,
 } from "@/lib/mock-operations";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Nigeria Operations | Map Intelligence" },
+      { title: "Atlas Intelligence | Operational map" },
       {
         name: "description",
-        content: "Map-first operational intelligence and mock field activity across Nigeria.",
+        content:
+          "Map-first location intelligence: incidents, police, hospitals and safe zones across Nigeria.",
       },
-      { property: "og:title", content: "Nigeria Operations | Map Intelligence" },
+      { property: "og:title", content: "Atlas Intelligence | Operational map" },
       {
         property: "og:description",
-        content: "A nationwide operational map of incidents, patrols, and field teams across Nigeria.",
+        content:
+          "See reported incidents, nearby facilities and safer routes on one live map of Nigeria.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -52,25 +79,23 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const categoryDetails: Array<{
-  id: IncidentCategory;
-  label: string;
-  icon: LucideIcon;
-}> = [
-  { id: "hazard", label: "Incidents", icon: TriangleAlert },
-  { id: "medical", label: "Medical", icon: Activity },
-  { id: "security", label: "Patrols", icon: ShieldCheck },
-  { id: "team", label: "Field teams", icon: Crosshair },
-];
+const allLayers: ReadonlySet<LayerId> = new Set<LayerId>([
+  "incidents",
+  "police",
+  "hospitals",
+  "safe",
+]);
 
-const allCategories = new Set<IncidentCategory>(["hazard", "medical", "security", "team"]);
+type Selection = { type: "marker"; id: string } | { type: "area"; id: string } | null;
+type Planner = {
+  destination: { name: string; coordinates: LngLat };
+  activeId: RouteOption["id"];
+  started: boolean;
+};
+type SearchResult = { key: string; title: string; meta: string; pick: () => void };
 
 function formatMapDate(date: Date) {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  })
+  return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" })
     .format(date)
     .replaceAll("/", ".");
 }
@@ -81,147 +106,338 @@ function formatDateInput(date: Date) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+const pad = (value: number) => String(value).padStart(2, "0");
+
+type RailItem = {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  active?: boolean;
+  alert?: boolean;
+  soon?: boolean;
+  onClick?: () => void;
+};
+
 function Index() {
-  const [visibleCategories, setVisibleCategories] = useState<ReadonlySet<IncidentCategory>>(
-    allCategories,
-  );
+  const [regionId, setRegionId] = useState<RegionId>("lagos");
+  const [visibleLayers, setVisibleLayers] = useState<ReadonlySet<LayerId>>(allLayers);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
-  const [layersOpen, setLayersOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
-  const [briefingOpen, setBriefingOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [baseMapOpen, setBaseMapOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [displayDate, setDisplayDate] = useState(() => new Date(2026, 10, 29));
-  const [selectedIncident, setSelectedIncident] = useState<OperationalIncident | null>(null);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [planner, setPlanner] = useState<Planner | null>(null);
+  const [avoided, setAvoided] = useState<ReadonlySet<string>>(new Set());
   const [mapActions, setMapActions] = useState<OperationalMapActions | null>(null);
-  const [mapStatus, setMapStatus] = useState<"loading" | "ready" | "error">("loading");
 
-  const searchResults = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase();
-    if (!query) return [];
-    return operationalIncidents
-      .filter((incident) => `${incident.label} ${incident.district}`.toLowerCase().includes(query))
-      .slice(0, 4);
-  }, [searchTerm]);
+  const region = getRegion(regionId);
+  const regionMarkers = useMemo(() => markersInRegion(regionId), [regionId]);
+
+  const selectedMarker =
+    selection?.type === "marker"
+      ? (operationalMarkers.find((marker) => marker.id === selection.id) ?? null)
+      : null;
+  const selectedArea =
+    selection?.type === "area" ? (areas.find((area) => area.id === selection.id) ?? null) : null;
+
+  const routeOrigin = region.origin;
+  const routeOptions = useMemo(
+    () =>
+      planner ? buildRouteOptions(routeOrigin.coordinates, planner.destination.coordinates) : [],
+    [planner, routeOrigin],
+  );
+  const mapRoute: MapRoute | null = planner
+    ? {
+        options: routeOptions,
+        activeId: planner.activeId,
+        origin: routeOrigin.coordinates,
+        destination: planner.destination.coordinates,
+      }
+    : null;
+
+  const panelOpen = Boolean(selectedMarker || selectedArea);
+  const plannerOpen = Boolean(planner);
+
+  const closeFloating = useCallback(() => {
+    setFilterOpen(false);
+    setAlertsOpen(false);
+    setCalendarOpen(false);
+    setBaseMapOpen(false);
+    setSearchOpen(false);
+    setSearchTerm("");
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      closeFloating();
+      setDrawerOpen(false);
+      setSelection(null);
+      setPlanner(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [closeFloating]);
 
   const changeDate = (offset: number) => {
-    setDisplayDate((current) => new Date(current.getFullYear(), current.getMonth(), current.getDate() + offset));
+    setDisplayDate(
+      (current) => new Date(current.getFullYear(), current.getMonth(), current.getDate() + offset),
+    );
   };
 
-  const toggleCategory = (category: IncidentCategory) => {
-    setVisibleCategories((current) => {
+  const toggleLayer = (layer: LayerId) => {
+    setVisibleLayers((current) => {
       const next = new Set(current);
-      if (next.has(category)) next.delete(category);
-      else next.add(category);
+      if (next.has(layer)) next.delete(layer);
+      else next.add(layer);
       return next;
     });
   };
 
-  const openSearch = () => {
+  const selectMarker = useCallback(
+    (marker: OperationalMarker) => {
+      if (marker.regionId !== "national") setRegionId(marker.regionId);
+      setPlanner(null);
+      setSelection({ type: "marker", id: marker.id });
+      setSearchOpen(false);
+      setSearchTerm("");
+      setAlertsOpen(false);
+      mapActions?.focusMarker(marker);
+    },
+    [mapActions],
+  );
+
+  const selectArea = useCallback(
+    (area: AreaIntel) => {
+      setRegionId(area.regionId);
+      setPlanner(null);
+      setSelection({ type: "area", id: area.id });
+      setSearchOpen(false);
+      setSearchTerm("");
+      mapActions?.focusArea(area);
+    },
+    [mapActions],
+  );
+
+  const chooseRegion = useCallback(
+    (id: RegionId) => {
+      setRegionId(id);
+      setSelection(null);
+      setPlanner(null);
+      setSearchOpen(false);
+      setSearchTerm("");
+      mapActions?.focusRegion(getRegion(id));
+    },
+    [mapActions],
+  );
+
+  const openPlanner = (destination: Planner["destination"]) => {
+    setSelection(null);
+    setPlanner({ destination, activeId: "recommended", started: false });
+    const paths = buildRouteOptions(routeOrigin.coordinates, destination.coordinates).flatMap(
+      (option) => option.path,
+    );
+    mapActions?.fitRoute(paths);
+  };
+
+  const closePlanner = () => setPlanner(null);
+
+  const toggleFilter = () => {
+    setFilterOpen((open) => !open);
+    setAlertsOpen(false);
+    setSearchOpen(false);
+    setSearchTerm("");
+    setCalendarOpen(false);
+  };
+
+  const toggleSearch = () => {
     if (searchOpen) {
       setSearchTerm("");
       setSearchOpen(false);
       return;
     }
     setSearchOpen(true);
+    setAlertsOpen(false);
     setFilterOpen(false);
+    setCalendarOpen(false);
   };
 
-  const openFilters = () => {
-    setFilterOpen((open) => !open);
-    setSearchOpen(false);
-    setSearchTerm("");
-  };
+  const searchResults = useMemo<SearchResult[]>(() => {
+    const query = searchTerm.trim();
+    if (!query) return [];
+    const results: SearchResult[] = [
+      ...regions
+        .filter((candidate) => matchesQuery(candidate.name, query))
+        .map((candidate) => ({
+          key: `region-${candidate.id}`,
+          title: candidate.name,
+          meta: "Region",
+          pick: () => chooseRegion(candidate.id),
+        })),
+      ...areas
+        .filter((area) => matchesQuery(`${area.name} ${area.lga}`, query))
+        .map((area) => ({
+          key: `area-${area.id}`,
+          title: area.name,
+          meta: `${area.lga} · Area`,
+          pick: () => selectArea(area),
+        })),
+      ...operationalMarkers
+        .filter((marker) => matchesQuery(`${marker.label} ${marker.district}`, query))
+        .map((marker) => ({
+          key: marker.id,
+          title: marker.label,
+          meta: marker.district,
+          pick: () => selectMarker(marker),
+        })),
+    ];
+    return results.slice(0, 6);
+  }, [searchTerm, chooseRegion, selectArea, selectMarker]);
 
-  const selectIncident = (incident: OperationalIncident) => {
-    setSelectedIncident(incident);
-    mapActions?.focusIncident(incident);
-  };
+  const incidentsInRegion = regionMarkers.filter(isIncident);
+  const clusterTotal = markerClusters
+    .filter((cluster) => cluster.regionId === regionId)
+    .reduce((sum, cluster) => sum + cluster.count, 0);
+  const layerCount = (layer: LayerId) =>
+    regionMarkers.filter((marker) => layerOfKind[marker.kind] === layer).length;
+
+  const toggleFromRail =
+    (setter: (updater: (open: boolean) => boolean) => void, close?: () => void) => () => {
+      setter((open) => !open);
+      close?.();
+      setDrawerOpen(false);
+    };
+
+  const railTop: RailItem[] = [
+    {
+      id: "alerts",
+      label: "Notifications",
+      icon: Bell,
+      active: alertsOpen,
+      alert: true,
+      onClick: () => {
+        setAlertsOpen((open) => !open);
+        setFilterOpen(false);
+        setSearchOpen(false);
+        setSearchTerm("");
+        setCalendarOpen(false);
+        setDrawerOpen(false);
+      },
+    },
+    {
+      id: "filters",
+      label: "Map layers",
+      icon: SlidersHorizontal,
+      active: filterOpen,
+      onClick: () => {
+        toggleFilter();
+        setDrawerOpen(false);
+      },
+    },
+    {
+      id: "legend",
+      label: "Legend",
+      icon: Info,
+      active: legendOpen,
+      onClick: toggleFromRail(setLegendOpen),
+    },
+    { id: "measure", label: "Measure distance", icon: Ruler, soon: true },
+    { id: "draw", label: "Draw on map", icon: PencilRuler, soon: true },
+    {
+      id: "summary",
+      label: "Region at a glance",
+      icon: ChartColumn,
+      active: summaryOpen,
+      onClick: toggleFromRail(setSummaryOpen),
+    },
+  ];
+  const railBottom: RailItem[] = [
+    { id: "help", label: "Support", icon: CircleHelp, soon: true },
+    { id: "gift", label: "Donate", icon: Gift, soon: true },
+  ];
+
+  const renderRailItem = ({ id, label, icon: Icon, active, alert, soon, onClick }: RailItem) => (
+    <li key={id}>
+      <Button
+        className={`rail-button${active ? " is-active" : ""}`}
+        variant="ghost"
+        aria-label={label}
+        aria-pressed={onClick ? Boolean(active) : undefined}
+        aria-disabled={soon || undefined}
+        title={soon ? `${label} (coming soon)` : label}
+        onClick={onClick}
+      >
+        <Icon />
+        {alert && <span className="rail-notification-dot" aria-hidden="true" />}
+        <span className="rail-button__label">{label}</span>
+      </Button>
+    </li>
+  );
 
   return (
-    <main className="workspace-page">
+    <main
+      className={`workspace-page${panelOpen ? " has-panel" : ""}${plannerOpen ? " has-planner" : ""}`}
+      data-drawer={drawerOpen ? "open" : "closed"}
+    >
       <OperationalMap
-        visibleCategories={visibleCategories}
+        region={region}
+        visibleLayers={visibleLayers}
         searchTerm={searchTerm}
-        onSelectIncident={setSelectedIncident}
+        selectedMarkerId={selectedMarker?.id ?? null}
+        selectedArea={selectedArea}
+        route={mapRoute}
+        onSelectMarker={selectMarker}
+        onSelectArea={selectArea}
         onActionsReady={setMapActions}
-        onStatusChange={setMapStatus}
+        onStatusChange={() => {}}
       />
 
-      <aside className="side-rail" aria-label="Workspace navigation">
-        <Button className="rail-brand" variant="ghost" size="icon" aria-label="Geo Intelligence home">
-          <span>GI</span>
-        </Button>
-        <div className="rail-divider" />
-        <Button
-          className={`rail-button${alertsOpen ? " is-active" : ""}`}
-          variant="ghost"
-          size="icon"
-          aria-label="Notifications"
-          aria-pressed={alertsOpen}
-          onClick={() => {
-            setAlertsOpen((open) => !open);
-            setBriefingOpen(false);
-          }}
-          title="Notifications"
-        >
-          <Bell />
-          <span className="rail-notification-dot" />
-        </Button>
-        <Button
-          className={`rail-button${filterOpen ? " is-active" : ""}`}
-          variant="ghost"
-          size="icon"
-          aria-label="Incident filters"
-          aria-pressed={filterOpen}
-          onClick={openFilters}
-          title="Incident filters"
-        >
-          <SlidersHorizontal />
-        </Button>
-        <Button
-          className={`rail-button${briefingOpen ? " is-active" : ""}`}
-          variant="ghost"
-          size="icon"
-          aria-label="Regional briefing"
-          aria-pressed={briefingOpen}
-          onClick={() => {
-            setBriefingOpen((open) => !open);
-            setAlertsOpen(false);
-          }}
-          title="Regional briefing"
-        >
-          <Info />
-        </Button>
-        <Button className="rail-button" variant="ghost" size="icon" aria-label="Measure distance" title="Measure distance">
-          <Ruler />
-        </Button>
-        <Button className="rail-button" variant="ghost" size="icon" aria-label="Draw on map" title="Draw on map">
-          <Activity />
-        </Button>
-        <Button className="rail-button" variant="ghost" size="icon" aria-label="Operational reports" title="Operational reports">
-          <Layers3 />
-        </Button>
-        <div className="rail-spacer" />
-        <div className="rail-divider" />
-        <Button className="rail-button" variant="ghost" size="icon" aria-label="Help" title="Help">
-          <CircleHelp />
-        </Button>
-        <Button className="rail-button" variant="ghost" size="icon" aria-label="Workspace tools" title="Workspace tools">
-          <Gift />
-        </Button>
-      </aside>
+      <Button
+        className="menu-button"
+        variant="ghost"
+        size="icon"
+        aria-label="Open navigation"
+        aria-expanded={drawerOpen}
+        onClick={() => setDrawerOpen(true)}
+      >
+        <Menu />
+      </Button>
+      <div className="rail-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
+
+      <nav className="side-rail" aria-label="Workspace navigation">
+        <div className="rail-drawer-head">
+          <span className="rail-brand" aria-label="Atlas Intelligence">
+            GI
+          </span>
+          <Button
+            className="rail-close"
+            variant="ghost"
+            size="icon"
+            aria-label="Close navigation"
+            onClick={() => setDrawerOpen(false)}
+          >
+            <X />
+          </Button>
+        </div>
+        <ul className="rail-group">{railTop.map(renderRailItem)}</ul>
+        <ul className="rail-group rail-group--end">{railBottom.map(renderRailItem)}</ul>
+      </nav>
 
       <section className="location-panel" aria-label="Map location and date">
         <div className="location-panel__heading">
           <div>
             <p className="eyebrow">Regional location</p>
-            <h1>Nigeria</h1>
+            <h1>{region.name}</h1>
           </div>
-          <div className="location-panel__coordinates">
-            <span className="live-indicator"><span /> Live</span>
-            <span>9.0820° N, 8.6753° E</span>
+          <div className="location-panel__meta">
+            <span className="live-chip">Live</span>
+            <span>{region.coordinatesLabel}</span>
           </div>
         </div>
         <div className="location-panel__toolbar">
@@ -231,106 +447,159 @@ function Index() {
             size="icon"
             aria-label="Filter map markers"
             aria-pressed={filterOpen}
-            onClick={openFilters}
+            onClick={toggleFilter}
             title="Filter map markers"
           >
-            <SlidersHorizontal />
+            <Funnel />
           </Button>
           <Button
             className={`toolbar-icon${searchOpen ? " is-active" : ""}`}
             variant="ghost"
             size="icon"
-            aria-label={searchOpen ? "Close search" : "Search map"}
+            aria-label={searchOpen ? "Close search" : "Search places"}
             aria-pressed={searchOpen}
-            onClick={openSearch}
-            title="Search locations"
+            onClick={toggleSearch}
+            title="Search places"
           >
-            {searchOpen ? <X /> : <Search />}
+            <Search />
           </Button>
-          <span className="toolbar-divider" />
-          <Button className="toolbar-icon" variant="ghost" size="icon" aria-label="Previous day" onClick={() => changeDate(-1)} title="Previous day">
-            <ChevronLeft />
-          </Button>
-          <span className="location-panel__date" aria-live="polite">{formatMapDate(displayDate)}</span>
-          <Button className="toolbar-icon" variant="ghost" size="icon" aria-label="Next day" onClick={() => changeDate(1)} title="Next day">
-            <ChevronRight />
-          </Button>
+          <div className="date-stepper">
+            <Button
+              className="toolbar-icon"
+              variant="ghost"
+              size="icon"
+              aria-label="Previous day"
+              onClick={() => changeDate(-1)}
+            >
+              <ChevronLeft />
+            </Button>
+            <time
+              className="date-stepper__value"
+              dateTime={formatDateInput(displayDate)}
+              aria-live="polite"
+            >
+              {formatMapDate(displayDate)}
+            </time>
+            <Button
+              className="toolbar-icon"
+              variant="ghost"
+              size="icon"
+              aria-label="Next day"
+              onClick={() => changeDate(1)}
+            >
+              <ChevronRight />
+            </Button>
+          </div>
           <Button
             className={`toolbar-icon${calendarOpen ? " is-active" : ""}`}
             variant="ghost"
             size="icon"
             aria-label="Choose date"
             aria-expanded={calendarOpen}
-            onClick={() => setCalendarOpen((open) => !open)}
+            onClick={() => {
+              setCalendarOpen((open) => !open);
+              setFilterOpen(false);
+              setSearchOpen(false);
+            }}
             title="Choose date"
           >
             <CalendarDays />
           </Button>
         </div>
 
-        {filterOpen && (
-          <div className="filter-popover" role="group" aria-label="Visible map layers">
-            <div className="popover-heading">
-              <span>Map layers</span>
-              <Button className="popover-close" variant="ghost" size="icon" aria-label="Close map layers" onClick={() => setFilterOpen(false)}>
+        {searchOpen && (
+          <div className="search-stack">
+            <label className="search-field">
+              <Search aria-hidden="true" />
+              <input
+                autoFocus
+                aria-label="Search regions, districts and reports"
+                placeholder="Search a place or report"
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.currentTarget.value)}
+              />
+              <Button
+                className="search-clear"
+                variant="ghost"
+                size="icon"
+                aria-label="Close search"
+                onClick={toggleSearch}
+              >
                 <X />
               </Button>
+            </label>
+            <div className="menu-popover" aria-live="polite">
+              {searchTerm.trim() ? (
+                searchResults.length ? (
+                  searchResults.map((result) => (
+                    <Button
+                      key={result.key}
+                      className="menu-row"
+                      variant="ghost"
+                      onClick={result.pick}
+                    >
+                      <span>
+                        <strong>{result.title}</strong>
+                        <small>{result.meta}</small>
+                      </span>
+                      <ChevronRight />
+                    </Button>
+                  ))
+                ) : (
+                  <p className="menu-empty">
+                    No places match “{searchTerm.trim()}”. Try a district or region name.
+                  </p>
+                )
+              ) : (
+                regions.map((candidate) => (
+                  <Button
+                    key={candidate.id}
+                    className={`menu-row${candidate.id === regionId ? " is-current" : ""}`}
+                    variant="ghost"
+                    aria-current={candidate.id === regionId || undefined}
+                    onClick={() => chooseRegion(candidate.id)}
+                  >
+                    <span>
+                      <strong>{candidate.name}</strong>
+                    </span>
+                  </Button>
+                ))
+              )}
             </div>
-            {categoryDetails.map(({ id, label, icon: Icon }) => {
-              const isVisible = visibleCategories.has(id);
-              const count = operationalIncidents.filter((incident) => incident.category === id).length;
+          </div>
+        )}
+
+        {filterOpen && (
+          <div className="menu-popover" role="group" aria-label="Visible map layers">
+            {layerDetails.map(({ id, label }) => {
+              const visible = visibleLayers.has(id);
               return (
                 <Button
                   key={id}
-                  className={`layer-row layer-row--${id}${isVisible ? " is-visible" : ""}`}
+                  className={`menu-row menu-row--layer layer--${id}${visible ? " is-visible" : ""}`}
                   variant="ghost"
-                  aria-pressed={isVisible}
-                  onClick={() => toggleCategory(id)}
+                  aria-pressed={visible}
+                  onClick={() => toggleLayer(id)}
                 >
-                  <Icon />
-                  <span>{label}</span>
-                  <span className="layer-row__count">{count}</span>
-                  <span className="layer-row__check">{isVisible && <Check />}</span>
+                  <span className="legend-dot" aria-hidden="true" />
+                  <span className="menu-row__label">{label}</span>
+                  <span className="menu-row__count">{layerCount(id)}</span>
+                  <span className="menu-row__check">{visible && <Check />}</span>
                 </Button>
               );
             })}
-            <Button className="show-all-button" variant="ghost" onClick={() => setVisibleCategories(allCategories)}>
+            <Button
+              className="menu-row menu-row--link"
+              variant="ghost"
+              onClick={() => setVisibleLayers(allLayers)}
+            >
               Show all layers
             </Button>
           </div>
         )}
 
-        {searchOpen && (
-          <div className="search-popover">
-            <label className="search-field">
-              <Search aria-hidden="true" />
-              <input
-                autoFocus
-                aria-label="Search districts and incidents"
-                placeholder="Search districts or incidents"
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") openSearch();
-                }}
-              />
-            </label>
-            {searchTerm.trim() && (
-              <div className="search-results" aria-live="polite">
-                {searchResults.length ? searchResults.map((incident) => (
-                  <Button key={incident.id} className="search-result" variant="ghost" onClick={() => selectIncident(incident)}>
-                    <span className={`result-dot result-dot--${incident.category}`} />
-                    <span><strong>{incident.district}</strong><small>{incident.label}</small></span>
-                    <ChevronRight />
-                  </Button>
-                )) : <p className="empty-search">No matching reports in this view.</p>}
-              </div>
-            )}
-          </div>
-        )}
-
         {calendarOpen && (
-          <div className="calendar-popover">
+          <div className="menu-popover menu-popover--calendar">
             <label htmlFor="map-date">Review date</label>
             <input
               id="map-date"
@@ -347,86 +616,210 @@ function Index() {
 
       {alertsOpen && (
         <section className="floating-panel alert-panel" aria-label="Recent notifications">
-          <div className="popover-heading">
-            <span>Recent activity</span>
-            <Button className="popover-close" variant="ghost" size="icon" aria-label="Close notifications" onClick={() => setAlertsOpen(false)}><X /></Button>
+          <div className="floating-panel__head">
+            <h2 className="eyebrow">Recent activity</h2>
+            <Button
+              className="panel-close"
+              variant="ghost"
+              size="icon"
+              aria-label="Close notifications"
+              onClick={() => setAlertsOpen(false)}
+            >
+              <X />
+            </Button>
           </div>
-          {operationalIncidents.slice(0, 3).map((incident) => (
-            <button key={incident.id} className="activity-row" onClick={() => selectIncident(incident)}>
-              <span className={`result-dot result-dot--${incident.category}`} />
-              <span><strong>{incident.label}</strong><small>{incident.district} · {incident.time}</small></span>
-            </button>
-          ))}
-        </section>
-      )}
-
-      {briefingOpen && (
-        <section className="floating-panel briefing-panel" aria-label="Regional briefing">
-          <div className="popover-heading">
-            <span>Regional briefing</span>
-            <Button className="popover-close" variant="ghost" size="icon" aria-label="Close briefing" onClick={() => setBriefingOpen(false)}><X /></Button>
-          </div>
-          <div className="briefing-stat"><span>Active reports</span><strong>{operationalIncidents.length}</strong></div>
-          <div className="briefing-stat"><span>Teams in field</span><strong>{operationalIncidents.filter((incident) => incident.category === "team").length}</strong></div>
-          <div className="briefing-stat"><span>Coverage area</span><strong>Nigeria</strong></div>
+          <ul className="list-rows">
+            {incidentsInRegion.slice(0, 3).map((marker) => (
+              <li key={marker.id}>
+                <button type="button" className="list-row" onClick={() => selectMarker(marker)}>
+                  <span
+                    className={`map-marker map-marker--${marker.kind} map-marker--static map-marker--small`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong>{marker.label}</strong>
+                    <small>
+                      {marker.district} · {marker.ago}
+                    </small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
       <div className="map-controls" aria-label="Map controls">
         <div className="map-controls__group">
-          <Button className="map-control" variant="ghost" size="icon" aria-label="Zoom in" onClick={() => mapActions?.zoomIn()} title="Zoom in"><Plus /></Button>
-          <Button className="map-control" variant="ghost" size="icon" aria-label="Zoom out" onClick={() => mapActions?.zoomOut()} title="Zoom out"><Minus /></Button>
-        </div>
-        <div className="map-controls__group">
-          <Button className="map-control" variant="ghost" size="icon" aria-label="Recenter on Nigeria" onClick={() => mapActions?.recenter()} title="Recenter map"><Crosshair /></Button>
-          <Button className="map-control" variant="ghost" size="icon" aria-label="Reset map rotation" onClick={() => mapActions?.northUp()} title="Reset rotation"><Compass /></Button>
           <Button
-            className={`map-control${layersOpen ? " is-active" : ""}`}
+            className="map-control"
             variant="ghost"
             size="icon"
-            aria-label="Map layer settings"
-            aria-pressed={layersOpen}
-            onClick={() => setLayersOpen((open) => !open)}
-            title="Map layer settings"
+            aria-label="Zoom in"
+            onClick={() => mapActions?.zoomIn()}
+            title="Zoom in"
           >
-            <Layers3 />
+            <Plus />
+          </Button>
+          <Button
+            className="map-control"
+            variant="ghost"
+            size="icon"
+            aria-label="Zoom out"
+            onClick={() => mapActions?.zoomOut()}
+            title="Zoom out"
+          >
+            <Minus />
           </Button>
         </div>
-        {layersOpen && (
-          <div className="map-style-popover">
-            <span className="popover-heading__text">Base map</span>
-            <Button className="map-style-choice is-selected" variant="ghost" aria-pressed="true">
-              <span className="style-swatch style-swatch--streets" />
-              <span>Streets</span>
+        <div className="map-controls__group">
+          <Button
+            className="map-control"
+            variant="ghost"
+            size="icon"
+            aria-label={`Recenter on ${region.name}`}
+            onClick={() => mapActions?.recenter()}
+            title="Recenter map"
+          >
+            <Crosshair />
+          </Button>
+          <Button
+            className="map-control"
+            variant="ghost"
+            size="icon"
+            aria-label="Reset map rotation"
+            onClick={() => mapActions?.northUp()}
+            title="Reset rotation"
+          >
+            <Compass />
+          </Button>
+          <Button
+            className={`map-control${baseMapOpen ? " is-active" : ""}`}
+            variant="ghost"
+            size="icon"
+            aria-label="Base map"
+            aria-expanded={baseMapOpen}
+            onClick={() => setBaseMapOpen((open) => !open)}
+            title="Base map"
+          >
+            <Layers />
+          </Button>
+        </div>
+        {baseMapOpen && (
+          <div className="menu-popover menu-popover--map-style" role="group" aria-label="Base map">
+            <Button className="menu-row is-current" variant="ghost" aria-pressed="true">
+              <span>
+                <strong>Streets</strong>
+              </span>
               <Check />
             </Button>
-            <Button className="map-style-choice" variant="ghost" aria-pressed="false" disabled>
-              <span className="style-swatch style-swatch--satellite" />
-              <span>Satellite</span>
-              <span className="coming-soon">Soon</span>
+            <Button className="menu-row" variant="ghost" aria-pressed="false" disabled>
+              <span>
+                <strong>Satellite</strong>
+                <small>Coming soon</small>
+              </span>
             </Button>
           </div>
         )}
       </div>
 
-      {selectedIncident && (
-        <section className="incident-detail" aria-label="Selected incident">
-          <div className={`incident-detail__icon incident-detail__icon--${selectedIncident.category}`}>
-            {selectedIncident.category === "hazard" ? <TriangleAlert /> : selectedIncident.category === "medical" ? <Activity /> : <ShieldCheck />}
-          </div>
-          <div className="incident-detail__content">
-            <span className="eyebrow">{selectedIncident.time} · {selectedIncident.district}</span>
-            <strong>{selectedIncident.label}</strong>
-            <p>{selectedIncident.detail}</p>
-          </div>
-          <Button className="popover-close" variant="ghost" size="icon" aria-label="Close incident details" onClick={() => setSelectedIncident(null)}><X /></Button>
-        </section>
+      {selectedArea && (
+        <AreaPanel
+          area={selectedArea}
+          onClose={() => setSelection(null)}
+          onSelectMarker={selectMarker}
+          onPlanRoute={() =>
+            openPlanner({
+              name: `${selectedArea.name}, ${region.name.split(",")[0]}`,
+              coordinates: selectedArea.center,
+            })
+          }
+        />
+      )}
+      {selectedMarker && isIncident(selectedMarker) && (
+        <IncidentPanel
+          marker={selectedMarker}
+          avoided={avoided.has(selectedMarker.id)}
+          onToggleAvoid={() =>
+            setAvoided((current) => {
+              const next = new Set(current);
+              if (next.has(selectedMarker.id)) next.delete(selectedMarker.id);
+              else next.add(selectedMarker.id);
+              return next;
+            })
+          }
+          onClose={() => setSelection(null)}
+          onSelectMarker={selectMarker}
+        />
+      )}
+      {selectedMarker && !isIncident(selectedMarker) && (
+        <FacilityPanel
+          marker={selectedMarker}
+          onClose={() => setSelection(null)}
+          onSelectMarker={selectMarker}
+          onGetDirections={() =>
+            openPlanner({
+              name: selectedMarker.facility?.name ?? selectedMarker.label,
+              coordinates: selectedMarker.coordinates,
+            })
+          }
+        />
+      )}
+      {planner && (
+        <RoutePlanner
+          originName={routeOrigin.name}
+          destinationName={planner.destination.name}
+          options={routeOptions}
+          activeId={planner.activeId}
+          started={planner.started}
+          onChoose={(id) =>
+            setPlanner((current) => (current ? { ...current, activeId: id } : current))
+          }
+          onStart={() =>
+            setPlanner((current) => (current ? { ...current, started: !current.started } : current))
+          }
+          onClose={closePlanner}
+        />
       )}
 
-      <div className="map-status" aria-live="polite">
-        <span className={`map-status__signal map-status__signal--${mapStatus}`} />
-        <span>{mapStatus === "ready" ? "Map data current" : mapStatus === "error" ? "Map connection interrupted" : "Connecting to map"}</span>
-      </div>
+      {(legendOpen || summaryOpen) && (
+        <div className="info-stack">
+          {legendOpen && (
+            <ul className="layer-legend" aria-label="Visible layers">
+              {layerDetails
+                .filter(({ id }) => visibleLayers.has(id))
+                .map(({ id, label }) => (
+                  <li key={id} className={`layer--${id}`}>
+                    <span className="legend-dot" aria-hidden="true" />
+                    {label}
+                  </li>
+                ))}
+            </ul>
+          )}
+          {summaryOpen && (
+            <section className="region-summary" aria-label="Region at a glance">
+              <header>
+                <h2 className="eyebrow">Region at a glance</h2>
+                <span>Last 24 hours</span>
+              </header>
+              <dl>
+                <div>
+                  <dd>{pad(incidentsInRegion.length + clusterTotal)}</dd>
+                  <dt>Reported incidents</dt>
+                </div>
+                <div>
+                  <dd>{pad(regionMarkers.filter((marker) => marker.kind === "police").length)}</dd>
+                  <dt>Police stations</dt>
+                </div>
+                <div className="is-good">
+                  <dd>{pad(regionMarkers.filter((marker) => marker.kind === "safe").length)}</dd>
+                  <dt>Safe zones</dt>
+                </div>
+              </dl>
+            </section>
+          )}
+        </div>
+      )}
     </main>
   );
 }
