@@ -370,7 +370,8 @@ function Index() {
         aria-label={label}
         aria-pressed={onClick ? Boolean(active) : undefined}
         aria-disabled={soon || undefined}
-        title={soon ? `${label} (coming soon)` : label}
+        data-tooltip={soon ? `${label} (coming soon)` : label}
+        data-tooltip-side="right"
         onClick={onClick}
       >
         <Icon />
@@ -448,7 +449,8 @@ function Index() {
             aria-label="Filter map markers"
             aria-pressed={filterOpen}
             onClick={toggleFilter}
-            title="Filter map markers"
+            data-tooltip="Filter map markers"
+            data-tooltip-side="bottom"
           >
             <Funnel />
           </Button>
@@ -459,7 +461,8 @@ function Index() {
             aria-label={searchOpen ? "Close search" : "Search places"}
             aria-pressed={searchOpen}
             onClick={toggleSearch}
-            title="Search places"
+            data-tooltip="Search places"
+            data-tooltip-side="bottom"
           >
             <Search />
           </Button>
@@ -501,7 +504,8 @@ function Index() {
               setFilterOpen(false);
               setSearchOpen(false);
             }}
-            title="Choose date"
+            data-tooltip="Choose date"
+            data-tooltip-side="bottom"
           >
             <CalendarDays />
           </Button>
@@ -657,7 +661,8 @@ function Index() {
             size="icon"
             aria-label="Zoom in"
             onClick={() => mapActions?.zoomIn()}
-            title="Zoom in"
+            data-tooltip="Zoom in"
+            data-tooltip-side="left"
           >
             <Plus />
           </Button>
@@ -667,7 +672,8 @@ function Index() {
             size="icon"
             aria-label="Zoom out"
             onClick={() => mapActions?.zoomOut()}
-            title="Zoom out"
+            data-tooltip="Zoom out"
+            data-tooltip-side="left"
           >
             <Minus />
           </Button>
@@ -679,7 +685,8 @@ function Index() {
             size="icon"
             aria-label={`Recenter on ${region.name}`}
             onClick={() => mapActions?.recenter()}
-            title="Recenter map"
+            data-tooltip="Recenter map"
+            data-tooltip-side="left"
           >
             <Crosshair />
           </Button>
@@ -689,7 +696,8 @@ function Index() {
             size="icon"
             aria-label="Reset map rotation"
             onClick={() => mapActions?.northUp()}
-            title="Reset rotation"
+            data-tooltip="Reset rotation"
+            data-tooltip-side="left"
           >
             <Compass />
           </Button>
@@ -700,7 +708,8 @@ function Index() {
             aria-label="Base map"
             aria-expanded={baseMapOpen}
             onClick={() => setBaseMapOpen((open) => !open)}
-            title="Base map"
+            data-tooltip="Base map"
+            data-tooltip-side="left"
           >
             <Layers />
           </Button>

@@ -84,7 +84,7 @@ function makeMarkerElement(marker: OperationalMarker) {
   element.type = "button";
   element.className = `map-marker map-marker--${marker.kind}`;
   element.setAttribute("aria-label", `${marker.label}, ${marker.district}`);
-  element.title = `${marker.label} · ${marker.district}`;
+  element.dataset["tooltip"] = `${marker.label} · ${marker.district}`;
   element.innerHTML = svg(markerIcons[marker.kind]);
   return element;
 }
@@ -95,7 +95,7 @@ function makeClusterElement(count: number, place: string) {
   element.className = "map-cluster";
   element.textContent = String(count);
   element.setAttribute("aria-label", `${count} additional reports near ${place}`);
-  element.title = `${count} reports near ${place}`;
+  element.dataset["tooltip"] = `${count} reports near ${place}`;
   return element;
 }
 
@@ -384,6 +384,9 @@ export function OperationalMap({
           if (disposed || !loadedMap) return;
           applyGiMapPalette(loadedMap);
           styleLoaded = true;
+          mapContainer
+            .querySelectorAll(".maplibregl-ctrl [title]")
+            .forEach((node) => node.removeAttribute("title"));
 
           /* Overlay layers: selected district, then the two route options. */
           loadedMap.addSource("selected-area", { type: "geojson", data: emptyCollection });
@@ -465,17 +468,6 @@ export function OperationalMap({
                 .setLngLat(coordinates)
                 .addTo(loadedMap);
             }),
-            ...areas.map((area) => {
-              const element = document.createElement("button");
-              element.type = "button";
-              element.className = "map-label map-label--area";
-              element.textContent = area.name;
-              element.setAttribute("aria-label", `Open ${area.name} area intelligence`);
-              element.addEventListener("click", () => onSelectAreaRef.current(area));
-              return new maplibregl.Marker({ element, anchor: "center" })
-                .setLngLat(area.center)
-                .addTo(loadedMap);
-            }),
           ];
 
           syncLabelVisibility();
@@ -485,6 +477,39 @@ export function OperationalMap({
         });
 
         map.on("zoom", syncLabelVisibility);
+
+        /* Area names come from the basemap's own labels; clicking one opens that area. */
+        const areaAtPoint = (point: { x: number; y: number }) => {
+          if (!map || !styleLoaded) return undefined;
+          const features = map.queryRenderedFeatures([
+            [point.x - 14, point.y - 9],
+            [point.x + 14, point.y + 9],
+          ]);
+          for (const feature of features) {
+            if (feature.layer.type !== "symbol") continue;
+            const props = feature.properties ?? {};
+            const names = [props["name"], props["name:latin"], props["name_en"], props["name:en"]]
+              .filter((value): value is string => typeof value === "string")
+              .map((value) => value.trim().toLowerCase());
+            const match = areas.find((area) => names.includes(area.name.toLowerCase()));
+            if (match) return match;
+          }
+          return undefined;
+        };
+        let hoverFrame = 0;
+        map.on("mousemove", (event) => {
+          if (hoverFrame) return;
+          const point = event.point;
+          hoverFrame = requestAnimationFrame(() => {
+            hoverFrame = 0;
+            if (!map) return;
+            map.getCanvas().style.cursor = areaAtPoint(point) ? "pointer" : "";
+          });
+        });
+        map.on("click", (event) => {
+          const area = areaAtPoint(event.point);
+          if (area) onSelectAreaRef.current(area);
+        });
         map.on("move", syncOverview);
 
         overviewMap.on("load", () => {
